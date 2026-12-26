@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لاسلكي</title>
+<style>
+body{margin:0;background:#111;color:#eee;font-family:sans-serif;text-align:center;padding:24px}
+#ch{font:bold 96px monospace;color:#ffa000}
+button{font-size:20px;padding:14px 24px;margin:6px;border:0;border-radius:12px;background:#333;color:#fff}
+#talk{width:220px;height:220px;border-radius:50%;font-size:26px;background:#c62828;margin-top:28px;user-select:none;-webkit-user-select:none;touch-action:none}
+#talk.on{background:#2e7d32}
+</style>
+</head>
+<body>
+<div id="ch">01</div>
+<button id="down">- قناة</button><button id="up">+ قناة</button>
+<p id="st">اكبس تشغيل للبدء</p>
+<button id="start">تشغيل</button><br>
+<button id="talk">اضغط وتكلم</button>
+<script>
+const RATE = 16000, $ = id => document.getElementById(id);
+let ch = 1, ws, ctx, talking = false, playAt = 0;
+
+let lastRx = 0, timer;
+function beep(at) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = 1200; g.gain.value = 0.2;
+  o.connect(g); g.connect(ctx.destination);
+  o.start(at); o.stop(at + 0.15);
+}
+
+function connect() {
+  if (ws) { ws.onclose = null; ws.close(); }
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/?ch=' + ch);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => $('st').textContent = 'متصل';
+  ws.onclose = () => { $('st').textContent = 'انقطع، عم نعيد الاتصال...'; setTimeout(connect, 2000); };
+  ws.onmessage = e => {
+    if (talking) return;
+    const pcm = new Int16Array(e.data);
+    const b = ctx.createBuffer(1, pcm.length, RATE);
+    b.getChannelData(0).set(Float32Array.from(pcm, v => v / 32768));
+    const s = ctx.createBufferSource();
+    s.buffer = b; s.connect(ctx.destination);
+    if (playAt < ctx.currentTime || playAt > ctx.currentTime + 2) playAt = ctx.currentTime + 0.4;
+    if (Date.now() - lastRx > 1000) { beep(playAt); playAt += 0.2; }
+    lastRx = Date.now();
+    s.start(playAt); playAt += b.duration;
+  };
+}
+
+$('start').onclick = async () => {
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx.resume();
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const src = ctx.createMediaStreamSource(mic);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    proc.onaudioprocess = e => {
+      if (!talking || ws.readyState !== 1) return;
+      const input = e.inputBuffer.getChannelData(0), step = ctx.sampleRate / RATE;
+      const out = new Int16Array(Math.floor(input.length / step));
+      for (let i = 0; i < out.length; i++) {
+        const a = Math.floor(i * step), b = Math.min(input.length, Math.floor((i + 1) * step));
+        let sum = 0;
+        for (let j = a; j < b; j++) sum += input[j];
+        out[i] = Math.max(-1, Math.min(1, sum / (b - a || 1))) * 32767;
+      }
+      ws.send(out.buffer);
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+    $('start').hidden = true;
+    connect();
+  } catch (err) { $('st').textContent = 'لازم تسمح بالمايكروفون'; }
+};
+
+function change(d) {
+  ch = (ch - 1 + d + 99) % 99 + 1;
+  $('ch').textContent = String(ch).padStart(2, '0');
+  if (ws) connect();
+}
+$('up').onclick = () => change(1);
+$('down').onclick = () => change(-1);
+
+const talk = $('talk');
+const set = on => {
+  clearTimeout(timer);
+  if (on && ws) {
+    beep(ctx.currentTime);
+    timer = setTimeout(() => { talking = true; talk.classList.add('on'); }, 200);
+  } else { talking = false; talk.classList.remove('on'); }
+};
+talk.onpointerdown = e => { talk.setPointerCapture(e.pointerId); set(true); };
+talk.onpointerup = talk.onpointercancel = () => set(false);
+talk.oncontextmenu = e => e.preventDefault();
+</script>
+</body>
+</html>
