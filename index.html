@@ -11,17 +11,42 @@ button{font-size:20px;padding:14px 24px;margin:6px;border:0;border-radius:12px;b
 #talk{width:220px;height:220px;border-radius:50%;font-size:26px;background:#c62828;margin-top:28px;user-select:none;-webkit-user-select:none;touch-action:none}
 #talk.on{background:#2e7d32}
 [hidden]{display:none!important}
+body{min-height:100vh;box-sizing:border-box;background:transparent}
+html{background:linear-gradient(130deg,#050b1f,#0b2a5b,#3a0f5c,#050b1f);background-size:400% 400%;animation:bg 14s ease infinite;min-height:100%}
+@keyframes bg{50%{background-position:100% 50%}}
+#bgv{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;opacity:.35;z-index:-1}
+.card{max-width:340px;margin:12px auto;padding:20px;border-radius:24px;background:#ffffff14;backdrop-filter:blur(12px)}
+#logo{max-width:160px;max-height:120px}
+#brand{font-size:34px;font-weight:bold;letter-spacing:6px}
+.main{width:100%;max-width:300px;background:#2563eb}
+.link{background:none;text-decoration:underline;font-size:16px}
+#lang{position:fixed;top:10px;left:10px;font-size:15px;padding:8px 14px}
+label{display:block;margin:8px}
+label input{display:inline;width:auto;margin:0 6px}
 </style>
 </head>
 <body>
-<div id="auth">
-  <h2>لاسلكي</h2>
-  <input id="name" placeholder="الاسم (للحساب الجديد)">
-  <input id="email" type="email" placeholder="الإيميل">
-  <input id="pass" type="password" placeholder="كلمة السر (6 أحرف على الأقل)">
-  <button id="login">دخول</button><button id="signup">حساب جديد</button>
-  <button id="reset">نسيت كلمة السر</button>
-  <p>ملاحظة: الموقع بحفظ اسمك وإيميلك وعنوان IP تبعك.</p>
+<video id="bgv" src="bg.mp4" autoplay muted loop playsinline onerror="this.remove()"></video>
+<button id="lang">English</button>
+<div id="auth" class="card">
+  <img id="logo" src="logo.png" alt="Tervio" onerror="this.outerHTML='<div id=brand>TERVIO</div>'">
+  <h2 data-t="title"></h2>
+  <div id="loginBox">
+    <input id="user" data-t="user" autocomplete="username">
+    <input id="pass" type="password" data-t="pass">
+    <label><input id="remember" type="checkbox" checked><span data-t="remember"></span></label>
+    <button id="login" class="main" data-t="login"></button>
+    <button id="reset" class="link" data-t="reset"></button>
+    <button id="toSignup" class="link" data-t="toSignup"></button>
+  </div>
+  <div id="signupBox" hidden>
+    <input id="name" data-t="name">
+    <input id="email" type="email" data-t="email">
+    <input id="pass2" type="password" data-t="pass">
+    <button id="signup" class="main" data-t="signup"></button>
+    <button id="toLogin" class="link" data-t="toLogin"></button>
+    <p data-t="note"></p>
+  </div>
 </div>
 <div id="app" hidden>
   <p id="hello"></p>
@@ -50,53 +75,99 @@ const RATE = 16000, $ = id => document.getElementById(id);
 const say = t => $('st').textContent = t;
 let ch = 1, ws, ctx, talking = false, playAt = 0, lastRx = 0, timer, busy = false;
 
-const errors = {
-  'auth/email-already-in-use': 'هذا الإيميل مسجل من قبل',
-  'auth/invalid-email': 'الإيميل غير صحيح',
-  'auth/weak-password': 'كلمة السر ضعيفة',
-  'auth/invalid-credential': 'الإيميل أو كلمة السر غلط'
+const T = {
+ ar: { title:'لاسلكي', user:'اسم المستخدم', pass:'كلمة السر', remember:'خليني مسجل دخول', login:'تسجيل الدخول', reset:'نسيت كلمة السر', toSignup:'ما عندك حساب؟ أنشئ حساب', name:'اسم المستخدم', email:'الإيميل', signup:'إنشاء الحساب', toLogin:'عندي حساب', note:'الموقع بحفظ اسمك وإيميلك وعنوان IP تبعك.',
+  down:'- قناة', up:'+ قناة', start:'تشغيل', talk:'اضغط وتكلم', out:'تسجيل خروج', hello:'أهلاً ', on:'متصل', off:'انقطع، عم نعيد الاتصال...', mic:'لازم تسمح بالمايكروفون', sent:'بعتنالك إيميل تأكيد (شوف الـ Spam). أكده وبعدين سجل دخول', verify:'أكد إيميلك أول (شوف الـ Spam)', bad:'الاسم أو كلمة السر غلط', taken:'الاسم مأخوذ', badName:'الاسم من 3 لـ 20 حرف أو رقم', used:'الإيميل مسجل من قبل', weak:'كلمة السر ضعيفة', mail:'اكتب إيميلك بخانة اسم المستخدم', reset2:'إذا الإيميل مسجل رح يوصلك رابط', err:'صار خطأ، جرب مرة ثانية' },
+ en: { title:'Walkie Talkie', user:'Username', pass:'Password', remember:'Keep me signed in', login:'Sign in', reset:'Forgot password', toSignup:'No account? Create one', name:'Username', email:'Email', signup:'Create account', toLogin:'I have an account', note:'This site stores your name, email and IP address.',
+  down:'- Channel', up:'+ Channel', start:'Start', talk:'Push to talk', out:'Sign out', hello:'Hi ', on:'Connected', off:'Disconnected, retrying...', mic:'Please allow the microphone', sent:'We sent a verification email (check Spam). Verify, then sign in', verify:'Verify your email first (check Spam)', bad:'Wrong name or password', taken:'That name is taken', badName:'Name must be 3-20 letters or numbers', used:'Email already registered', weak:'Password is too weak', mail:'Type your email in the username box', reset2:'If the email exists, you will get a link', err:'Something went wrong, try again' }
 };
+let lang = localStorage.getItem('lang') || 'ar';
+const t = k => T[lang][k];
+function applyLang() {
+  document.documentElement.lang = auth.languageCode = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  document.querySelectorAll('[data-t]').forEach(e => e[e.tagName === 'INPUT' ? 'placeholder' : 'textContent'] = t(e.dataset.t));
+  for (const k of ['down', 'up', 'start', 'talk', 'out']) $(k).textContent = t(k);
+  $('lang').textContent = lang === 'ar' ? 'English' : 'عربي';
+  if (auth.currentUser) $('hello').textContent = t('hello') + (auth.currentUser.displayName || '');
+  say('');
+}
+$('lang').onclick = () => { lang = lang === 'ar' ? 'en' : 'ar'; localStorage.setItem('lang', lang); applyLang(); };
+const page = signup => { $('loginBox').hidden = signup; $('signupBox').hidden = !signup; say(''); };
+$('toSignup').onclick = () => page(true);
+$('toLogin').onclick = () => page(false);
+
+const codes = { 'auth/email-already-in-use':'used', 'auth/weak-password':'weak', 'auth/invalid-credential':'bad' };
 const run = f => async () => {
-  try { await f(); } catch (e) { say(errors[e.code] || 'صار خطأ، جرب مرة ثانية'); }
+  try { await f(); } catch (e) { say(t(codes[e.code] || 'err')); }
 };
+const key = n => n.trim().toLowerCase();
+const nameDoc = n => F.doc(db, 'usernames', key(n));
+const post = async (url, data) => {
+  const r = await fetch(url, { method: 'POST', body: JSON.stringify(data) });
+  return r.ok ? r.json() : null;
+};
+// reserve the name; the rules refuse it if someone already owns it
+async function claim(user, name) {
+  const sealed = await post('/seal', { token: await user.getIdToken(true) });
+  await F.setDoc(nameDoc(name), { uid: user.uid, enc: sealed.enc });
+}
 
 function show(user) {
   const ok = !!(user && user.emailVerified);
   $('auth').hidden = ok; $('app').hidden = !ok;
   if (!ok) return;
-  $('hello').textContent = 'أهلاً ' + (user.displayName || '');
+  $('hello').textContent = t('hello') + (user.displayName || '');
   F.setDoc(F.doc(db, 'users', user.uid),
     { name: user.displayName || '', email: user.email, lastLogin: F.serverTimestamp() },
     { merge: true }).catch(e => console.warn(e));
+  if (user.displayName) claim(user, user.displayName).catch(() => {});
 }
 A.onAuthStateChanged(auth, u => { if (!busy) show(u); });
 
 $('signup').onclick = run(async () => {
   const name = $('name').value.trim();
-  if (!name) return say('اكتب اسمك');
+  if (!/^[\p{L}\p{N}_ ]{3,20}$/u.test(name)) return say(t('badName'));
+  if ((await F.getDoc(nameDoc(name))).exists()) return say(t('taken'));
   busy = true;
   try {
-    const { user } = await A.createUserWithEmailAndPassword(auth, $('email').value.trim(), $('pass').value);
+    const { user } = await A.createUserWithEmailAndPassword(auth, $('email').value.trim(), $('pass2').value);
     await A.updateProfile(user, { displayName: name });
+    try { await claim(user, name); }
+    catch (e) { await A.deleteUser(user); return say(t('taken')); }
     await A.sendEmailVerification(user);
-    say('بعتنالك إيميل تأكيد (شوف الـ Spam). أكده وبعدين اكبس دخول');
+    await A.signOut(auth);
+    page(false); say(t('sent'));
   } finally { busy = false; }
 });
 
 $('login').onclick = run(async () => {
-  const { user } = await A.signInWithEmailAndPassword(auth, $('email').value.trim(), $('pass').value);
-  await user.reload();
-  if (!user.emailVerified) {
-    await A.sendEmailVerification(user).catch(() => {});
-    return say('لازم تأكد إيميلك أول (شوف الـ Spam)');
+  let email = $('user').value.trim();
+  const password = $('pass').value;
+  if (!email.includes('@')) {
+    const found = email && await post('/login', { name: key(email), password });
+    if (!found) return say(t('bad'));
+    email = found.email;
   }
-  await user.getIdToken(true);
-  say(''); show(user);
+  busy = true;
+  try {
+    await A.setPersistence(auth, $('remember').checked ? A.browserLocalPersistence : A.browserSessionPersistence);
+    const { user } = await A.signInWithEmailAndPassword(auth, email, password);
+    await user.reload();
+    if (!user.emailVerified) {
+      await A.sendEmailVerification(user).catch(() => {});
+      return say(t('verify'));
+    }
+    await user.getIdToken(true);
+    say(''); show(user);
+  } finally { busy = false; }
 });
 
 $('reset').onclick = run(async () => {
-  await A.sendPasswordResetEmail(auth, $('email').value.trim());
-  say('إذا الإيميل مسجل، رح يوصلك رابط');
+  const email = $('user').value.trim();
+  if (!email.includes('@')) return say(t('mail'));
+  await A.sendPasswordResetEmail(auth, email);
+  say(t('reset2'));
 });
 
 $('out').onclick = async () => { await A.signOut(auth); location.reload(); };
@@ -113,9 +184,9 @@ async function connect() {
   const sock = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   sock.binaryType = 'arraybuffer';
   sock.onopen = async () => sock.send(JSON.stringify({ ch, token: await auth.currentUser.getIdToken() }));
-  sock.onclose = () => { say('انقطع، عم نعيد الاتصال...'); setTimeout(() => { if (ws === sock) connect(); }, 2000); };
+  sock.onclose = () => { say(t('off')); setTimeout(() => { if (ws === sock) connect(); }, 2000); };
   sock.onmessage = e => {
-    if (typeof e.data === 'string') return say('متصل');
+    if (typeof e.data === 'string') return say(t('on'));
     if (talking) return;
     const pcm = new Int16Array(e.data);
     const b = ctx.createBuffer(1, pcm.length, RATE);
@@ -151,7 +222,7 @@ $('start').onclick = async () => {
     src.connect(proc); proc.connect(ctx.destination);
     $('start').hidden = true;
     connect();
-  } catch (err) { say('لازم تسمح بالمايكروفون'); }
+  } catch (err) { say(t('mic')); }
 };
 
 function change(d) {
@@ -173,6 +244,7 @@ const set = on => {
 talk.onpointerdown = e => { talk.setPointerCapture(e.pointerId); set(true); };
 talk.onpointerup = talk.onpointercancel = () => set(false);
 talk.oncontextmenu = e => e.preventDefault();
+applyLang();
 </script>
 </body>
 </html>
