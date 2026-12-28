@@ -78,6 +78,15 @@ body{padding-top:70px}
   <button id="policy" class="link" data-t="policy"></button>
 </div>
 <dialog id="dlg"><div data-t="text"></div><button id="close" data-t="close"></button></dialog>
+<dialog id="note"><p id="noteText"></p><button id="noteOk">OK</button></dialog>
+<dialog id="adm"><h3>لوحة الأدمن</h3>
+  <div id="admList"></div>
+  <p>كلمة سر قناة (فاضية = بدون)</p>
+  <input id="admCh" type="number" min="1" max="99" placeholder="رقم القناة"><input id="admPass" placeholder="كلمة السر"><button id="admSet">حفظ</button>
+  <p>إشعار للكل</p>
+  <input id="admText" maxlength="200"><button id="admSend">إرسال</button><br>
+  <button id="admRefresh">تحديث</button><button id="admClose">إغلاق</button>
+</dialog>
 <div id="app" hidden>
   <p id="hello"></p>
   <div id="ch">01</div>
@@ -262,8 +271,9 @@ function beep(at) {
 let want = false, muted = false, me = 0, q = 'good', lastPong = 0, retry = 1000, wake, mic, last = { users: [], talker: 0 };
 const holds = {}, lost = new Map(), peers = {};
 const vol = uid => Number(localStorage.getItem('v:' + uid) ?? 100);
+const passes = {};
 const out = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
-const join = async () => out({ type: 'join', ch, q, avatar: myAvatar, token: await auth.currentUser.getIdToken() });
+const join = async () => out({ type: 'join', ch, q, pass: passes[ch], avatar: myAvatar, token: await auth.currentUser.getIdToken() });
 const keepAwake = async () => { try { wake = await navigator.wakeLock?.request('screen'); } catch {} };
 
 function connect() {
@@ -279,6 +289,17 @@ function connect() {
   sock.onmessage = e => {
     if (typeof e.data !== 'string') return play(e.data);
     const m = JSON.parse(e.data);
+    if (m.type === 'kicked' || m.type === 'banned') {
+      ws = null; stopTalk(); last = { users: [], talker: 0 }; draw(); $('start').hidden = false;
+      return say(m.type === 'banned' ? 'حسابك محظور' : 'طلّعك الأدمن');
+    }
+    if (m.type === 'locked' && m.ch === ch) {
+      last = { users: [], talker: 0 }; draw(); stopTalk();
+      const p = prompt('كلمة سر القناة ' + ch);
+      if (p) { passes[ch] = p; join(); } else say('القناة مقفلة بكلمة سر');
+    }
+    if (m.type === 'note') { $('noteText').textContent = '📢 ' + m.text; if (!$('note').open) $('note').showModal(); }
+    if (m.type === 'admin') showAdmin(m);
     if (m.type === 'pong') { lastPong = Date.now(); q = Date.now() - m.t > 700 ? 'weak' : 'good'; }
     if (m.type === 'busy') { want = false; say(t('busy')); }
     if (m.type === 'grant' && want) { beep(ctx.currentTime); timer = setTimeout(() => { talking = true; $('talk').classList.add('on'); }, 200); }
@@ -413,12 +434,48 @@ talk.onpointerdown = e => {
 talk.onpointerup = talk.onpointercancel = stopTalk;
 talk.oncontextmenu = e => e.preventDefault();
 
+// admin panel: the server checks the account on every command
+const ADMIN = 'abualhasanen313@gmail.com';
+const cmd = async (act, extra) => {
+  if (!ws || ws.readyState !== 1) return alert('اكبس تشغيل أول');
+  out({ type: 'admin', act, ...extra, token: await auth.currentUser.getIdToken() });
+};
+function line(text, ...buttons) {
+  const row = document.createElement('div');
+  row.className = 'p'; row.append(text);
+  for (const [label, run] of buttons) {
+    const b = document.createElement('button');
+    b.textContent = label; b.onclick = run; row.append(document.createElement('br'), b);
+  }
+  return row;
+}
+function showAdmin(m) {
+  $('admList').replaceChildren(
+    line('متصلين: ' + m.users.length + ' | قنوات مقفلة: ' + (m.locked.join(', ') || 'لا يوجد')),
+    ...m.users.map(u => u.email === ADMIN ? line(u.name + ' (إنت) - قناة ' + u.ch)
+      : line(u.name + ' - ' + u.email + ' - قناة ' + u.ch,
+          ['طرد', () => cmd('kick', { id: u.id })],
+          ['حظر', () => confirm('حظر ' + u.name + '؟') && cmd('ban', { id: u.id })])),
+    ...Object.entries(m.bans).map(([uid, name]) => line('محظور: ' + name, ['فك الحظر', () => cmd('unban', { uid })])));
+  if (!m.saved) alert('التغيير اشتغل بس ما انحفظ، راجع Firestore Rules');
+}
+const admBtn = document.createElement('button');
+admBtn.textContent = '🛠️ لوحة الأدمن';
+$('menu').appendChild(admBtn);
+A.onAuthStateChanged(auth, u => admBtn.hidden = u?.email !== ADMIN);
+admBtn.onclick = () => { $('menu').hidden = true; $('adm').showModal(); cmd('list'); };
+$('admRefresh').onclick = () => cmd('list');
+$('admClose').onclick = () => $('adm').close();
+$('admSet').onclick = () => { cmd('pass', { ch: Number($('admCh').value), pass: $('admPass').value }); $('admPass').value = ''; };
+$('admSend').onclick = () => { cmd('note', { text: $('admText').value }); $('admText').value = ''; };
+$('noteOk').onclick = () => $('note').close();
+
 // less used buttons live in the menu
 for (const id of ['test', 'hold', 'night', 'big', 'out']) $('menu').appendChild($(id));
 $('menu').appendChild($('del'));
 for (const id of ['test', 'hold']) $(id).addEventListener('click', () => $('menu').hidden = true);
 applyLang();
 </script>
-<small>v6</small>
+<small>v7</small>
 </body>
 </html>
