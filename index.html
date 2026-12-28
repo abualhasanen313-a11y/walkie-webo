@@ -45,6 +45,12 @@ body.night{filter:brightness(.65) sepia(.4)}
 body.big button{font-size:24px;padding:18px 26px}
 body.big #talk{width:290px;height:290px;font-size:34px}
 #app #st{color:#fbbf24;font-weight:bold}
+#lang,#menuBtn{position:absolute}
+body{padding-top:70px}
+#menu{position:absolute;max-height:75vh;overflow-y:auto}
+#menu>button{display:block;width:100%;margin:6px 0;box-sizing:border-box}
+#ch{font-size:80px;line-height:1.1}
+#talk{margin-top:16px}
 </style>
 </head>
 <body>
@@ -407,8 +413,12 @@ talk.onpointerdown = e => {
 talk.onpointerup = talk.onpointercancel = stopTalk;
 talk.oncontextmenu = e => e.preventDefault();
 
+// less used buttons live in the menu
+for (const id of ['test', 'hold', 'night', 'big', 'out']) $('menu').appendChild($(id));
+$('menu').appendChild($('del'));
+for (const id of ['test', 'hold']) $(id).addEventListener('click', () => $('menu').hidden = true);
 applyLang();
 </script>
-<small>v5</small>
+<small>v6</small>
 </body>
 </html>
